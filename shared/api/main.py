@@ -27,10 +27,87 @@ class QueryRequest(BaseModel):
     limit: int = Field(default=100, ge=1, le=500)
     offset: int = Field(default=0, ge=0)
 
+QUERY_ENTITIES = {
+    "tickets": {
+        "table": "tickets",
+        "filters": [
+            "id", "status", "priority", "sprint_id",
+            "assignee_id", "epic_id", "issue_type",
+            "story_points", "due_date"
+        ],
+        "sort": [
+            "id", "status", "priority", "due_date",
+            "story_points", "created_at"
+        ]
+    },
+    "sprints": {
+        "table": "sprints",
+        "filters": [
+            "id", "name", "status", "start_date", "end_date"
+        ],
+        "sort": [
+            "id", "name", "start_date", "end_date", "status"
+        ]
+    },
+    "teams": {
+        "table": "team_members",
+        "filters": [
+            "id", "name", "role", "team", "email"
+        ],
+        "sort": [
+            "id", "name", "role", "team"
+        ]
+    },
+    "epics": {
+        "table": "epics",
+        "filters": ["id", "name", "status"],
+        "sort": ["id", "name", "status"]
+    },
+    "features": {
+        "table": "product_features",
+        "filters": ["id", "name", "module", "status"],
+        "sort": ["id", "name", "module", "status"]
+    }
+}
+
+QUERY_ALLOWED_INCLUDES = [
+    "assignee",
+    "epic",
+    "dependency_count"
+]
+
 
 # ============================================================
 # ROOT AND HEALTH
 # ============================================================
+
+@app.get("/metadata")
+def get_metadata():
+    return {
+        "api": "Northstar Digital Bank API",
+        "version": "1.1.0",
+        "endpoint": "/query",
+        "method": "POST",
+        "entities": QUERY_ENTITIES,
+        "includes": {
+            "tickets": QUERY_ALLOWED_INCLUDES,
+            "other_entities": []
+        },
+        "filter_operators": {
+            "scalar": "Exact match",
+            "list": "Match any supplied value (IN)",
+            "null": "Match empty database values (IS NULL)"
+        },
+        "sorting": {
+            "default_field": "id",
+            "allowed_directions": ["asc", "desc"]
+        },
+        "pagination": {
+            "default_limit": 100,
+            "maximum_limit": 500,
+            "offset_minimum": 0
+        }
+    }
 
 @app.get("/")
 def root():
@@ -327,59 +404,16 @@ def get_delivery_risks():
 @app.post("/query")
 def universal_query(request: QueryRequest):
 
-    entities = {
-        "tickets": {
-            "table": "tickets",
-            "filters": [
-                "id", "status", "priority", "sprint_id",
-                "assignee_id", "epic_id", "issue_type",
-                "story_points", "due_date"
-            ],
-            "sort": [
-                "id", "status", "priority", "due_date",
-                "story_points", "created_at"
-            ]
-        },
-        "sprints": {
-            "table": "sprints",
-            "filters": [
-                "id", "name", "status", "start_date", "end_date"
-            ],
-            "sort": [
-                "id", "name", "start_date", "end_date", "status"
-            ]
-        },
-        "teams": {
-            "table": "team_members",
-            "filters": [
-                "id", "name", "role", "team", "email"
-            ],
-            "sort": [
-                "id", "name", "role", "team"
-            ]
-        },
-        "epics": {
-            "table": "epics",
-            "filters": ["id", "name", "status"],
-            "sort": ["id", "name", "status"]
-        },
-        "features": {
-            "table": "product_features",
-            "filters": ["id", "name", "module", "status"],
-            "sort": ["id", "name", "module", "status"]
-        }
-    }
-
     entity = request.entity.lower()
 
-    if entity not in entities:
+    if entity not in QUERY_ENTITIES:
         raise HTTPException(
             status_code=400,
             detail="Unsupported entity. Use tickets, sprints, teams, epics or features."
         )
 
-    config = entities[entity]
-
+    config = QUERY_ENTITIES[entity]
+    
     # Validate sorting
     sort_by = request.sort_by or "id"
 
