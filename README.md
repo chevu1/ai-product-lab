@@ -32,13 +32,28 @@ The lab demonstrates how local AI models, Python APIs, and workflow automation c
 
 AI-assisted analysis of product requirements and Jira-style tickets.
 
-Planned capabilities:
-- Analyse ticket quality and completeness.
-- Identify missing requirements and acceptance criteria.
-- Suggest improved acceptance criteria.
-- Categorise and prioritise tickets.
-- Identify potential duplicates and dependencies.
-- Generate product backlog summaries.
+The n8n workflow **01 - AI Product Manager - Ticket Analysis** reviews blocked Northstar Digital Bank tickets and writes a management report. A manual run on 29 December 2026 analysed four blocked tickets:
+
+| Ticket | Priority | Requirements quality |
+|---|---|---|
+| NSB-128 — Validate beneficiary details before payment | High | Present — needs review |
+| NSB-129 — Improve payment failure messaging | Highest | Missing |
+| NSB-138 — Handle duplicate push notifications | Low | Missing |
+| NSB-148 — Investigate failed payment notifications | High | Missing |
+
+The report proposes acceptance criteria for each ticket. Those proposals stay pending human approval and are not approved requirements.
+
+- [Markdown report](project-01-product-manager/reports/northstar-blocked-tickets-report.md)
+- [PDF report](project-01-product-manager/reports/northstar-blocked-tickets-report.pdf)
+
+What this workflow covers:
+- Ticket quality and completeness.
+- Missing requirements and acceptance criteria.
+- Suggested acceptance criteria.
+- Priority and a short backlog summary.
+
+Still planned:
+- Duplicate and dependency detection.
 
 ### 02 — AI Delivery Manager
 
@@ -92,7 +107,8 @@ ai-product-lab/
 │   └── api/
 ├── project-01-product-manager/
 │   ├── workflows/
-│   └── documentation/
+│   ├── documentation/
+│   └── reports/
 ├── project-02-delivery-manager/
 │   ├── workflows/
 │   └── documentation/
@@ -114,7 +130,9 @@ The initial implementation is designed to run locally using Ollama and Docker.
 
 **Infrastructure:** Set up.
 
-**Current focus:** Building the first AI Product Manager workflow.
+**Product Manager:** The first workflow has run. Its blocked-ticket report is in `project-01-product-manager/reports/`.
+
+**Current focus:** Delivery Manager and Product Analyst workflows.
 
 This is an evolving practical portfolio project.
 

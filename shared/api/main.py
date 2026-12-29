@@ -1,16 +1,36 @@
 
 from fastapi import FastAPI, HTTPException, Query
-from typing import Optional
-from datetime import date 
+from pydantic import BaseModel, Field
+from typing import Optional, Any
+from datetime import date
 
-from database.database import get_connection
+from shared.database.database import get_connection
+
 
 app = FastAPI(
     title="Northstar Digital Bank API",
     description="Synthetic banking and product management API for the AI Product Lab",
-    version="1.0.0"
+    version="1.1.0"
 )
 
+
+# ============================================================
+# UNIVERSAL QUERY REQUEST MODEL
+# ============================================================
+
+class QueryRequest(BaseModel):
+    entity: str
+    filters: dict[str, Any] = Field(default_factory=dict)
+    include: list[str] = Field(default_factory=list)
+    sort_by: Optional[str] = None
+    sort_order: str = "asc"
+    limit: int = Field(default=100, ge=1, le=500)
+    offset: int = Field(default=0, ge=0)
+
+
+# ============================================================
+# ROOT AND HEALTH
+# ============================================================
 
 @app.get("/")
 def root():
@@ -27,6 +47,10 @@ def health():
         "service": "northstar-api"
     }
 
+
+# ============================================================
+# TICKETS
+# ============================================================
 
 @app.get("/tickets")
 def get_tickets(
@@ -71,59 +95,12 @@ def get_ticket(ticket_id: str):
         ).fetchone()
 
     if row is None:
-        raise HTTPException(status_code=404, detail="Ticket not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Ticket not found"
+        )
 
-        
-@app.get("/sprints")
-def get_sprints():
-    with get_connection() as connection:
-        rows = connection.execute(
-            "SELECT * FROM sprints ORDER BY start_date"
-        ).fetchall()
-
-    return {
-        "count": len(rows),
-        "sprints": [dict(row) for row in rows]
-    }
-
-
-@app.get("/teams")
-def get_teams():
-    with get_connection() as connection:
-        rows = connection.execute(
-            "SELECT * FROM team_members ORDER BY id"
-        ).fetchall()
-
-    return {
-        "count": len(rows),
-        "team_members": [dict(row) for row in rows]
-    }
-
-
-@app.get("/epics")
-def get_epics():
-    with get_connection() as connection:
-        rows = connection.execute(
-            "SELECT * FROM epics ORDER BY id"
-        ).fetchall()
-
-    return {
-        "count": len(rows),
-        "epics": [dict(row) for row in rows]
-    }
-
-
-@app.get("/features")
-def get_features():
-    with get_connection() as connection:
-        rows = connection.execute(
-            "SELECT * FROM product_features ORDER BY id"
-        ).fetchall()
-
-    return {
-        "count": len(rows),
-        "features": [dict(row) for row in rows]
-    }
+    return dict(row)
 
 
 @app.get("/tickets/{ticket_id}/dependencies")
@@ -162,6 +139,79 @@ def get_ticket_dependencies(ticket_id: str):
         "dependencies": [dict(row) for row in rows]
     }
 
+
+# ============================================================
+# SPRINTS
+# ============================================================
+
+@app.get("/sprints")
+def get_sprints():
+    with get_connection() as connection:
+        rows = connection.execute(
+            "SELECT * FROM sprints ORDER BY start_date"
+        ).fetchall()
+
+    return {
+        "count": len(rows),
+        "sprints": [dict(row) for row in rows]
+    }
+
+
+# ============================================================
+# TEAMS
+# ============================================================
+
+@app.get("/teams")
+def get_teams():
+    with get_connection() as connection:
+        rows = connection.execute(
+            "SELECT * FROM team_members ORDER BY id"
+        ).fetchall()
+
+    return {
+        "count": len(rows),
+        "team_members": [dict(row) for row in rows]
+    }
+
+
+# ============================================================
+# EPICS
+# ============================================================
+
+@app.get("/epics")
+def get_epics():
+    with get_connection() as connection:
+        rows = connection.execute(
+            "SELECT * FROM epics ORDER BY id"
+        ).fetchall()
+
+    return {
+        "count": len(rows),
+        "epics": [dict(row) for row in rows]
+    }
+
+
+# ============================================================
+# PRODUCT FEATURES
+# ============================================================
+
+@app.get("/features")
+def get_features():
+    with get_connection() as connection:
+        rows = connection.execute(
+            "SELECT * FROM product_features ORDER BY id"
+        ).fetchall()
+
+    return {
+        "count": len(rows),
+        "features": [dict(row) for row in rows]
+    }
+
+
+# ============================================================
+# DELIVERY RISK ANALYSIS
+# ============================================================
+
 @app.get("/delivery/risks")
 def get_delivery_risks():
 
@@ -180,12 +230,12 @@ def get_delivery_risks():
             tm.name AS assignee,
             s.name AS sprint_name,
 
-          (
-    SELECT COUNT(*)
-    FROM ticket_dependencies td
-    WHERE td.ticket_id = t.id
-       OR td.depends_on_ticket_id = t.id
-) AS dependency_count
+            (
+                SELECT COUNT(*)
+                FROM ticket_dependencies td
+                WHERE td.ticket_id = t.id
+                   OR td.depends_on_ticket_id = t.id
+            ) AS dependency_count
 
         FROM tickets t
 
@@ -268,5 +318,209 @@ def get_delivery_risks():
         "tickets": risk_tickets
     }
 
-    return dict(row)
 
+# ============================================================
+# UNIVERSAL QUERY
+# ============================================================
+
+
+@app.post("/query")
+def universal_query(request: QueryRequest):
+
+    entities = {
+        "tickets": {
+            "table": "tickets",
+            "filters": [
+                "id", "status", "priority", "sprint_id",
+                "assignee_id", "epic_id", "issue_type",
+                "story_points", "due_date"
+            ],
+            "sort": [
+                "id", "status", "priority", "due_date",
+                "story_points", "created_at"
+            ]
+        },
+        "sprints": {
+            "table": "sprints",
+            "filters": [
+                "id", "name", "status", "start_date", "end_date"
+            ],
+            "sort": [
+                "id", "name", "start_date", "end_date", "status"
+            ]
+        },
+        "teams": {
+            "table": "team_members",
+            "filters": [
+                "id", "name", "role", "team", "email"
+            ],
+            "sort": [
+                "id", "name", "role", "team"
+            ]
+        },
+        "epics": {
+            "table": "epics",
+            "filters": ["id", "name", "status"],
+            "sort": ["id", "name", "status"]
+        },
+        "features": {
+            "table": "product_features",
+            "filters": ["id", "name", "module", "status"],
+            "sort": ["id", "name", "module", "status"]
+        }
+    }
+
+    entity = request.entity.lower()
+
+    if entity not in entities:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported entity. Use tickets, sprints, teams, epics or features."
+        )
+
+    config = entities[entity]
+
+    # Validate sorting
+    sort_by = request.sort_by or "id"
+
+    if sort_by not in config["sort"]:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported sort field: {sort_by}"
+        )
+
+    sort_order = request.sort_order.lower()
+
+    if sort_order not in ["asc", "desc"]:
+        raise HTTPException(
+            status_code=400,
+            detail="sort_order must be asc or desc"
+        )
+
+    # Validate includes
+    allowed_includes = {"assignee", "epic", "dependency_count"}
+
+    if entity != "tickets" and request.include:
+        raise HTTPException(
+            status_code=400,
+            detail="Includes are currently supported only for tickets."
+        )
+
+    invalid_includes = set(request.include) - allowed_includes
+
+    if invalid_includes:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported includes: {sorted(invalid_includes)}"
+        )
+
+    # Build SELECT fields
+    select_fields = ["x.*"]
+    joins = []
+
+    if "assignee" in request.include:
+        select_fields.extend([
+            "tm.name AS assignee_name",
+            "tm.role AS assignee_role"
+        ])
+        joins.append(
+            "LEFT JOIN team_members tm ON x.assignee_id = tm.id"
+        )
+
+    if "epic" in request.include:
+        select_fields.extend([
+            "e.name AS epic_name",
+            "e.status AS epic_status"
+        ])
+        joins.append(
+            "LEFT JOIN epics e ON x.epic_id = e.id"
+        )
+
+    if "dependency_count" in request.include:
+        select_fields.append("""
+            (
+                SELECT COUNT(*)
+                FROM ticket_dependencies td
+                WHERE td.ticket_id = x.id
+                   OR td.depends_on_ticket_id = x.id
+            ) AS dependency_count
+        """)
+
+    # Build query in correct SQL order
+    query = (
+        f"SELECT {', '.join(select_fields)} "
+        f"FROM {config['table']} x"
+    )
+
+    if joins:
+        query += " " + " ".join(joins)
+
+    params = []
+    conditions = []
+
+    # Apply filters
+    for field, value in request.filters.items():
+
+        if field not in config["filters"]:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported filter for {entity}: {field}"
+            )
+
+        if isinstance(value, list):
+
+            if not value:
+                conditions.append("1 = 0")
+                continue
+
+            if len(value) > 100:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Too many values supplied for filter: {field}"
+                )
+
+            placeholders = ", ".join(["?"] * len(value))
+            conditions.append(f"x.{field} IN ({placeholders})")
+            params.extend(value)
+
+        elif value is None:
+            conditions.append(f"x.{field} IS NULL")
+
+        elif isinstance(value, (dict, tuple, set)):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported filter value for: {field}"
+            )
+
+        else:
+            conditions.append(f"x.{field} = ?")
+            params.append(value)
+
+    if conditions:
+        query += " WHERE " + " AND ".join(conditions)
+
+    # Sorting and pagination
+    query += f" ORDER BY x.{sort_by} {sort_order.upper()}"
+    query += " LIMIT ? OFFSET ?"
+
+    params.extend([
+        request.limit,
+        request.offset
+    ])
+
+    # Execute query
+    with get_connection() as connection:
+        rows = connection.execute(
+            query,
+            params
+        ).fetchall()
+
+    results = [dict(row) for row in rows]
+
+    return {
+        "entity": entity,
+        "count": len(results),
+        "limit": request.limit,
+        "offset": request.offset,
+        "results": results
+    }
